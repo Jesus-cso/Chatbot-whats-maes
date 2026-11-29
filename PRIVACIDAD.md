@@ -1,7 +1,7 @@
 # Política de privacidad - Asistente de la Maestría (proyecto de prueba)
 
 Última actualización: 29 de noviembre de 2026
-Contacto: TU_CORREO
+Contacto: 2410246@upt.edu.mx
 
 ## Datos que se tratan
 Tu número de WhatsApp, los mensajes que envías y, si ingresas como estudiante, tu matrícula o correo.
