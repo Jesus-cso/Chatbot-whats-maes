@@ -246,7 +246,7 @@ async def recibir(request: Request, tareas: BackgroundTasks):
                 if msg.get("id") in _vistos:
                     continue
                 _vistos[msg.get("id")] = ahora
-                numero = msg.get("from")
+                numero = re.sub(r"^521(?=\d{10}$)", "52", msg.get("from") or "")
                 tipo = msg.get("type")
                 texto, boton_id = "", None
                 if tipo == "text":
