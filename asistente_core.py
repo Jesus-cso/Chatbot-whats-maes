@@ -112,10 +112,11 @@ h) Si la pregunta no tiene relación con la maestría, indica amablemente que so
 REGEX_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", re.UNICODE)
 REGEX_TELEFONO = re.compile(
     r"(?:\+?52[\s.-]?)?(?:\(\d{2,3}\)|\d{2,3})[\s.-]\d{3}[\s.-]?\d{2}[\s.-]?\d{2}|\b\d{10}\b"
+    r"|(?:\b01\s*)?\(\d{3}\)\s*\d{2}\s?\d\s?\d{2}\s?\d{2}"
 )
 _TITULO = r"(?:Dra?\.|Mtra?\.|M\.C\.|Ing\.|Lic\.|Prof\.|Profa\.)"
 REGEX_NOMBRE_CON_TITULO = re.compile(
-    r"\b" + _TITULO + r"\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+"
+    r"\b" + _TITULO + r"\s*[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+"
     r"(?:\s+(?:(?:de|del|la|las|los)\s+)*[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,4}"
 )
 _PARTICULAS = {"de", "del", "la", "las", "los"}
@@ -139,7 +140,7 @@ def sanitizar_contexto_aspirante(texto):
 def construir_patron_nombres(texto_crudo):
     nombres = set()
     for m in REGEX_NOMBRE_CON_TITULO.finditer(texto_crudo):
-        sin_titulo = re.sub(r"^" + _TITULO + r"\s+", "", m.group(0))
+        sin_titulo = re.sub(r"^" + _TITULO + r"\s*", "", m.group(0))
         partes = sin_titulo.split()
         nombres.add(sin_titulo)
         if len(partes) >= 2:
