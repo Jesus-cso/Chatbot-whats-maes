@@ -284,6 +284,9 @@ async def recibir(request: Request, tareas: BackgroundTasks):
 
     for entrada in datos.get("entry", []):
         for cambio in entrada.get("changes", []):
+            for st in cambio.get("value", {}).get("statuses", []):
+                if st.get("status") == "failed":
+                    log.error("Mensaje NO entregado: %s", st.get("errors"))
             for msg in cambio.get("value", {}).get("messages", []):
                 if msg.get("id") in _vistos:
                     continue

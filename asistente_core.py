@@ -23,7 +23,7 @@ log = logging.getLogger("asistente")
 GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or "").strip().strip('"').strip("'")
 MODELOS_GEMINI = [
     m.strip()
-    for m in os.getenv("GEMINI_MODELS", "gemini-3.8-flash,gemini-3.6-flash,gemini-2.5-flash").split(",")
+    for m in os.getenv("GEMINI_MODELS", "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.6-flash").split(",")
     if m.strip()
 ]
 MAX_HISTORIAL = 12
@@ -349,7 +349,7 @@ def _get_client():
     if _client is None:
         if not GEMINI_API_KEY:
             raise RuntimeError("Falta GEMINI_API_KEY")
-        _client = genai.Client(api_key=GEMINI_API_KEY)
+        _client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=40000))
     return _client
 
 
@@ -389,7 +389,7 @@ def responder(rol, mensajes):
     system_instruction = construir_instrucciones(rol)
     contenido = construir_historial(mensajes)
     for modelo in MODELOS_GEMINI:
-        for intento in range(3):
+        for intento in range(1):
             try:
                 resp = client.models.generate_content(
                     model=modelo,
