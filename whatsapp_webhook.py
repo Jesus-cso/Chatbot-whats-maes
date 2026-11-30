@@ -78,7 +78,8 @@ def enviar_texto(to, texto):
 
 def enviar_menu(to, encabezado=None):
     cuerpo = (encabezado + "\n\n" if encabezado else "") + \
-        "Asistente Virtual - Maestría 🎓\n¿Cómo quieres ingresar?"
+        "Asistente Virtual - Maestría 🎓\n¿Cómo quieres ingresar?\n\n" \
+        "También puedes escribir tu duda directamente. Si eres estudiante, envía tu matrícula cuando quieras."
     _post({
         "to": to,
         "type": "interactive",
@@ -106,15 +107,70 @@ def _nueva_sesion():
             "ultima": time.time(), "intentos": 0, "bloqueado_hasta": 0.0}
 
 
+SALUDOS = ("menu", "menú", "salir", "inicio", "hola", "buenas",
+           "buenos días", "buenos dias", "buenas tardes", "buenas noches")
+AVISO_ASPIRANTE = ("ℹ️ Te atiendo como *aspirante*. Si eres estudiante, envía tu "
+                   "*matrícula* o tu *correo institucional* cuando quieras.")
+
+
+def _reiniciar(s):
+    """Vuelve al menú sin borrar los intentos fallidos ni el bloqueo."""
+    conservar = {"intentos": s["intentos"], "bloqueado_hasta": s["bloqueado_hasta"]}
+    s.update(_nueva_sesion())
+    s.update(conservar)
+
+
+def _iniciar_aspirante(s):
+    s.update(estado="chat", rol=core.ASPIRANTE, id=None, messages=[])
+
+
+def _parece_identificacion(t):
+    return bool(core.MATRICULA_REGEX.fullmatch(t.upper()) or core.REGEX_CORREO.fullmatch(t))
+
+
+def _sigue_bloqueado(numero, s):
+    restante = int(s["bloqueado_hasta"] - time.time())
+    if restante > 0:
+        enviar_texto(numero, f"Demasiados intentos fallidos. Espera {restante} segundos.")
+        return True
+    return False
+
+
+def _pedir_identificacion(numero, s):
+    if _sigue_bloqueado(numero, s):
+        return
+    s["estado"] = "esperando_id"
+    enviar_texto(numero, "Escribe tu *matrícula* o tu *correo institucional* para verificar "
+                         "que eres estudiante. Escribe *menu* para volver.")
+
+
+def _verificar_estudiante(numero, s, dato):
+    if _sigue_bloqueado(numero, s):
+        return
+    try:
+        ok, error, ident = core.validar_acceso_estudiante(dato)
+    except core.ListaNoDisponible:
+        enviar_texto(numero, "El acceso de estudiantes no está disponible en este momento. "
+                             "Inténtalo más tarde o contacta a la coordinación.")
+        return
+    if ok:
+        s.update(estado="chat", rol=core.ESTUDIANTE, id=ident, messages=[], intentos=0)
+        enviar_texto(numero, "✅ Verificado.\n" + core.BIENVENIDA[core.ESTUDIANTE])
+        enviar_texto(numero, texto_faq(core.ESTUDIANTE))
+    else:
+        s["intentos"] += 1
+        if s["intentos"] >= MAX_INTENTOS:
+            s["bloqueado_hasta"] = time.time() + SEGUNDOS_BLOQUEO
+            s["intentos"] = 0
+        enviar_texto(numero, error)
+
+
 def procesar(numero, texto, boton_id):
     with _lock:
         s = SESIONES.setdefault(numero, _nueva_sesion())
         expiro = s["estado"] == "chat" and time.time() - s["ultima"] > SESION_MINUTOS * 60
         if expiro:
-            bloqueo = s["bloqueado_hasta"]
-            s.clear()
-            s.update(_nueva_sesion())
-            s["bloqueado_hasta"] = bloqueo
+            _reiniciar(s)
         s["ultima"] = time.time()
 
     if expiro:
@@ -122,58 +178,42 @@ def procesar(numero, texto, boton_id):
         return
 
     t = (texto or "").strip()
-    comando = t.lower()
+    comando = t.lower().strip("¡!¿?.,; ")
 
-    # Comandos globales
-    if comando in ("menu", "menú", "salir", "inicio", "hola") and s["estado"] != "esperando_id":
-        s.update(_nueva_sesion())
-        enviar_menu(numero)
+    # ---- Botones del menú (funcionan en cualquier momento) ----
+    if boton_id == "rol_aspirante" or comando == "aspirante":
+        _iniciar_aspirante(s)
+        enviar_texto(numero, core.BIENVENIDA[core.ASPIRANTE] + "\n\n" + AVISO_ASPIRANTE)
+        enviar_texto(numero, texto_faq(core.ASPIRANTE))
+        return
+    if boton_id == "rol_estudiante" or comando == "estudiante":
+        _pedir_identificacion(numero, s)
         return
 
-    # ---- Menú de perfil ----
-    if s["estado"] == "menu":
-        if boton_id == "rol_aspirante":
-            s.update(estado="chat", rol=core.ASPIRANTE, messages=[])
-            enviar_texto(numero, core.BIENVENIDA[core.ASPIRANTE])
-            enviar_texto(numero, texto_faq(core.ASPIRANTE))
-        elif boton_id == "rol_estudiante":
-            restante = int(s["bloqueado_hasta"] - time.time())
-            if restante > 0:
-                enviar_texto(numero, f"Demasiados intentos fallidos. Espera {restante} segundos.")
-                return
-            s["estado"] = "esperando_id"
-            enviar_texto(numero, "Escribe tu *matrícula* o tu *correo institucional* para verificar que eres estudiante.")
-        else:
-            enviar_menu(numero)
+    # Comandos globales
+    if comando in SALUDOS + ("cancelar",):
+        _reiniciar(s)
+        enviar_menu(numero)
         return
 
     # ---- Verificación de estudiante ----
     if s["estado"] == "esperando_id":
-        restante = int(s["bloqueado_hasta"] - time.time())
-        if restante > 0:
-            enviar_texto(numero, f"Demasiados intentos fallidos. Espera {restante} segundos.")
-            return
-        if comando in ("menu", "menú", "salir", "cancelar"):
-            s.update(_nueva_sesion())
+        _verificar_estudiante(numero, s, t)
+        return
+
+    # ---- Matrícula o correo enviados en cualquier momento ----
+    if s["rol"] != core.ESTUDIANTE and _parece_identificacion(t):
+        _verificar_estudiante(numero, s, t)
+        return
+
+    # ---- Pregunta directa sin elegir perfil: se atiende como aspirante ----
+    primera_directa = False
+    if s["estado"] == "menu":
+        if not t:
             enviar_menu(numero)
             return
-        try:
-            ok, error, ident = core.validar_acceso_estudiante(t)
-        except core.ListaNoDisponible:
-            enviar_texto(numero, "El acceso de estudiantes no está disponible en este momento. "
-                                 "Inténtalo más tarde o contacta a la coordinación.")
-            return
-        if ok:
-            s.update(estado="chat", rol=core.ESTUDIANTE, id=ident, messages=[], intentos=0)
-            enviar_texto(numero, "✅ Verificado.\n" + core.BIENVENIDA[core.ESTUDIANTE])
-            enviar_texto(numero, texto_faq(core.ESTUDIANTE))
-        else:
-            s["intentos"] += 1
-            if s["intentos"] >= MAX_INTENTOS:
-                s["bloqueado_hasta"] = time.time() + SEGUNDOS_BLOQUEO
-                s["intentos"] = 0
-            enviar_texto(numero, error)
-        return
+        _iniciar_aspirante(s)
+        primera_directa = True
 
     # ---- Chat ----
     if not t:
@@ -195,6 +235,8 @@ def procesar(numero, texto, boton_id):
     s["messages"].append({"role": "assistant", "content": respuesta, "error": not ok})
     s["ultima"] = time.time()
     enviar_texto(numero, respuesta)
+    if primera_directa:
+        enviar_texto(numero, AVISO_ASPIRANTE)
 
 
 # ------------------------------ Rutas --------------------------------------
