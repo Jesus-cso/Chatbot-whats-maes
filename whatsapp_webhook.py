@@ -1,4 +1,3 @@
-
 """
 Webhook de WhatsApp Cloud API (Meta).
 """
@@ -34,6 +33,7 @@ MAX_INTENTOS = 5
 SEGUNDOS_BLOQUEO = 60
 MAX_MENSAJE = 4000
 MAX_DUPLICADOS = 10000
+HORAS_LIMPIEZA_SESION = 24
 
 app = FastAPI(title="Asistente Maestría - WhatsApp")
 
@@ -44,6 +44,7 @@ URL_ENVIO = (
 
 SESIONES = {}
 _VISTOS = {}
+_LOCKS = {}  # un lock por usuario para no mezclar mensajes seguidos
 _lock = threading.RLock()
 
 
@@ -212,6 +213,27 @@ def _reiniciar(s):
 
     s["intentos"] = intentos
     s["bloqueado_hasta"] = bloqueado
+
+
+def _lock_usuario(numero):
+    with _lock:
+        return _LOCKS.setdefault(numero, threading.Lock())
+
+
+def _limpiar_sesiones():
+    """Elimina sesiones inactivas para que la memoria no crezca sin fin."""
+    ahora = time.time()
+    limite = ahora - HORAS_LIMPIEZA_SESION * 3600
+
+    with _lock:
+        viejos = [
+            n for n, s in SESIONES.items()
+            if s["ultima"] < limite and s["bloqueado_hasta"] < ahora
+        ]
+
+        for n in viejos:
+            SESIONES.pop(n, None)
+            _LOCKS.pop(n, None)
 
 
 def _iniciar_aspirante(s):
@@ -521,7 +543,9 @@ def _registrar_mensaje(message_id):
 
 def _tarea(numero, texto, boton_id):
     try:
-        procesar(numero, texto, boton_id)
+        # Un mensaje a la vez por usuario, en orden
+        with _lock_usuario(numero):
+            procesar(numero, texto, boton_id)
 
     except Exception:
         log.exception("Error procesando mensaje")
@@ -548,6 +572,8 @@ async def recibir(request: Request, tareas: BackgroundTasks):
             status_code=403,
             detail="Firma inválida"
         )
+
+    _limpiar_sesiones()
 
     try:
         datos = await request.json()
