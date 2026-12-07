@@ -39,7 +39,7 @@ SESION_MINUTOS = float(os.getenv("SESION_MINUTOS", "5"))
 FAQ_RETRASO_SEGUNDOS = float(os.getenv("FAQ_RETRASO_SEGUNDOS", "3"))
 
 st.set_page_config(page_title="Asistente de Maestría")
-st.title("Asistente Virtual - Maestría")
+st.title("Asistente Virtual - MGIE")
 
 if not GEMINI_API_KEY:
     # No se muestran rutas del servidor a los visitantes; el detalle va al log.
@@ -54,6 +54,7 @@ client = genai.Client(api_key=GEMINI_API_KEY)
 # ---------------------------------------------------------------------------
 ASPIRANTE = "aspirante"
 ESTUDIANTE = "estudiante"
+NOMBRE_PROGRAMA = "Maestría en Gestión e Innovación Educativa (MGIE) de la Universidad Politécnica de Tulancingo (UPT)"
 
 # Carpetas de documentos:
 #   documentos/                -> PDFs comunes (los dos roles los ven)
@@ -80,8 +81,8 @@ DESCRIPCION_ROL = {
 }
 
 BIENVENIDA = {
-    ASPIRANTE: "¡Hola! Soy el asistente para aspirantes. Pregúntame sobre convocatoria, requisitos, costos y plan de estudios.",
-    ESTUDIANTE: "¡Hola! Soy el asistente para estudiantes. Pregúntame sobre calendario, materias, trámites y fechas importantes.",
+    ASPIRANTE: "¡Hola! Soy el asistente de la Maestría en Gestión e Innovación Educativa (MGIE). Pregúntame sobre convocatoria, requisitos, costos y plan de estudios.",
+    ESTUDIANTE: "¡Hola! Soy el asistente de la Maestría en Gestión e Innovación Educativa (MGIE). Pregúntame sobre calendario, materias, trámites y fechas importantes.",
 }
 
 # Preguntas frecuentes (botones que se muestran antes de la primera pregunta).
@@ -306,8 +307,15 @@ def construir_instrucciones(rol):
         contexto_pdf = sanitizar_contexto_aspirante(contexto_pdf)
         reglas_extra = REGLAS_ASPIRANTE
     return f"""
-Eres un asistente virtual oficial para la Maestría.
+Eres un asistente virtual oficial de la {NOMBRE_PROGRAMA}.
 Responde de forma amable, clara y profesional.
+
+IDIOMA Y REDACCIÓN:
+- Escribe siempre en español correcto, con todos los acentos, la ñ y los signos
+  de apertura (¿ ¡). Nunca omitas tildes, aunque el usuario escriba sin ellas.
+- Cuando menciones el programa, usa su nombre completo: "Maestría en Gestión e
+  Innovación Educativa (MGIE)". No lo llames solo "la maestría" ni "el posgrado".
+  En una misma respuesta, después de nombrarlo completo una vez, puedes usar "MGIE".
 
 PERFIL DEL USUARIO:
 {DESCRIPCION_ROL[rol]}
