@@ -35,7 +35,7 @@ MAX_MENSAJE = 4000
 MAX_DUPLICADOS = 10000
 HORAS_LIMPIEZA_SESION = 24
 
-app = FastAPI(title="Asistente Maestría - WhatsApp")
+app = FastAPI(title="Asistente MGIE - WhatsApp")
 
 URL_ENVIO = (
     f"https://graph.facebook.com/{GRAPH_VERSION}/"
@@ -135,7 +135,7 @@ def enviar_texto(to, texto):
 def enviar_menu(to, encabezado=None):
     cuerpo = (
         (encabezado + "\n\n" if encabezado else "")
-        + "Asistente Virtual - Maestría 🎓\n"
+        + "Asistente Virtual de la Maestría en Gestión e Innovación Educativa (MGIE) 🎓\n"
         + "¿Cómo quieres ingresar?\n\n"
         + "También puedes escribir tu duda directamente."
     )
@@ -179,7 +179,7 @@ def texto_faq(rol):
     return (
         "Preguntas frecuentes:\n\n"
         + "\n".join(lineas)
-        + "\n\nEscribe *menu* para cambiar de perfil."
+        + "\n\nEscribe *menú* para cambiar de perfil."
     )
 
 
@@ -280,7 +280,7 @@ def _pedir_identificacion(numero, s):
         numero,
         "Escribe tu *matrícula* o tu *correo institucional* "
         "para verificar que eres estudiante.\n\n"
-        "Escribe *menu* para volver."
+        "Escribe *menú* para volver."
     )
 
 
@@ -418,7 +418,7 @@ def procesar(numero, texto, boton_id):
         enviar_texto(
             numero,
             "Por ahora solo puedo leer mensajes de texto. "
-            "Escribe tu duda sobre la maestría."
+            "Escribe tu duda sobre la Maestría en Gestión e Innovación Educativa (MGIE)."
         )
         return
 
@@ -441,7 +441,7 @@ def procesar(numero, texto, boton_id):
             enviar_texto(
                 numero,
                 "Llegaste al límite de preguntas de esta sesión. "
-                "Escribe *menu* para iniciar otra."
+                "Escribe *menú* para iniciar otra."
             )
             return
 
