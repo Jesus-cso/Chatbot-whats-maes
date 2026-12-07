@@ -7,6 +7,7 @@ from pathlib import Path
 import csv
 import time
 from functools import lru_cache
+import requests
 import streamlit as st
 from pypdf import PdfReader
 from google import genai
@@ -227,11 +228,51 @@ SEGUNDOS_BLOQUEO = 60     # tiempo de espera tras exceder los intentos
 
 
 # ---------------------------------------------------------------------------
+# GOOGLE DOC (fuente principal de información)
+# El Doc debe estar compartido como "Cualquier persona con el enlace -> Lector".
+# En .env puedes cambiarlo con GOOGLE_DOC_ID o GOOGLE_DOC_URL.
+# ---------------------------------------------------------------------------
+GOOGLE_DOC_REF = (os.getenv("GOOGLE_DOC_ID") or os.getenv("GOOGLE_DOC_URL")
+                  or "1WS26qNtVI_WlHdN2zy525d_-qILWe7fS3fX-AAuratQ").strip()
+GOOGLE_DOC_TTL = int(os.getenv("GOOGLE_DOC_TTL", "300"))  # segundos entre relecturas
+
+
+@st.cache_resource
+def _ultima_copia_doc():
+    """Guarda la última copia buena del Doc por si Google falla un momento."""
+    return {"texto": ""}
+
+
+def _leer_google_doc():
+    """Descarga el Doc como texto. Si falla, devuelve la última copia buena (o '')."""
+    copia = _ultima_copia_doc()
+    m = re.search(r"/d/([A-Za-z0-9_-]+)", GOOGLE_DOC_REF)
+    doc_id = m.group(1) if m else GOOGLE_DOC_REF
+    try:
+        r = requests.get(
+            f"https://docs.google.com/document/d/{doc_id}/export?format=txt", timeout=15
+        )
+        r.raise_for_status()
+        texto = r.content.decode("utf-8-sig", errors="replace")
+        if "text/html" in r.headers.get("Content-Type", "").lower() or not texto.strip():
+            raise ValueError("El Doc no es público o llegó vacío")
+        copia["texto"] = texto
+        log.info("Google Doc cargado (%d caracteres)", len(texto))
+        return texto
+    except Exception:
+        log.exception("No se pudo leer el Google Doc (¿está como 'Cualquier persona con el enlace'?)")
+        if copia["texto"]:
+            log.warning("Usando la última copia buena del Google Doc")
+        return copia["texto"]
+
+
+# ---------------------------------------------------------------------------
 # DOCUMENTOS POR ROL
 # ---------------------------------------------------------------------------
-@st.cache_resource
+@st.cache_resource(ttl=GOOGLE_DOC_TTL)
 def cargar_contexto_documentos(rol):
-    texto_total = ""
+    # El Google Doc va primero; los archivos de la carpeta documentos/ se agregan después
+    texto_total = _leer_google_doc() + "\n"
     for sub in CARPETAS_POR_ROL[rol]:
         folder_path = os.path.join(CARPETA_BASE, sub) if sub else CARPETA_BASE
         if not os.path.isdir(folder_path):
@@ -241,16 +282,19 @@ def cargar_contexto_documentos(rol):
             if not os.path.isfile(ruta):
                 continue
             nombre = file.lower()
-            if nombre.endswith(".pdf"):
-                reader = PdfReader(ruta)
-                for page in reader.pages:
-                    texto = page.extract_text()
-                    if texto:
-                        texto_total += texto + "\n"
-            elif nombre.endswith((".txt", ".md")):
-                # Útil para datos que el PDF extrae mal (p. ej. calendarios) transcritos a texto
-                with open(ruta, encoding="utf-8-sig") as f:
-                    texto_total += f.read() + "\n"
+            try:
+                if nombre.endswith(".pdf"):
+                    reader = PdfReader(ruta)
+                    for page in reader.pages:
+                        texto = page.extract_text()
+                        if texto:
+                            texto_total += texto + "\n"
+                elif nombre.endswith((".txt", ".md")):
+                    # Útil para datos que el PDF extrae mal (p. ej. calendarios) transcritos a texto
+                    with open(ruta, encoding="utf-8-sig") as f:
+                        texto_total += f.read() + "\n"
+            except Exception:
+                log.exception("Se omitió el documento defectuoso: %s", file)
     # Comprime espacios en blanco para reducir el uso de tokens
     return " ".join(texto_total.split())
 
