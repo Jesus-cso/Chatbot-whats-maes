@@ -38,8 +38,8 @@ SESION_MINUTOS = float(os.getenv("SESION_MINUTOS", "5"))
 # Segundos que tardan en volver a aparecer las preguntas frecuentes después de cada respuesta
 FAQ_RETRASO_SEGUNDOS = float(os.getenv("FAQ_RETRASO_SEGUNDOS", "3"))
 
-st.set_page_config(page_title="Asistente de Maestría")
-st.title("Asistente Virtual - MGIE")
+st.set_page_config(page_title="Asistente MGIE", page_icon="🎓")
+st.title("Asistente Virtual - Maestría en Gestión e Innovación Educativa (MGIE) 🎓")
 
 if not GEMINI_API_KEY:
     # No se muestran rutas del servidor a los visitantes; el detalle va al log.
@@ -504,11 +504,11 @@ if st.session_state.rol is None:
     if st.session_state.pop("sesion_expirada", False):
         st.warning(f"Tu sesión se cerró por inactividad ({SESION_MINUTOS:g} minutos). "
                    "Vuelve a ingresar para continuar.")
-    st.write("Consulta información oficial sobre la maestría.")
+    st.write("Consulta información oficial sobre la Maestría en Gestión e Innovación Educativa (MGIE).")
     st.subheader("¿Cómo quieres ingresar?")
     opcion = st.radio(
         "Selecciona tu perfil:",
-        ["Aspirante (quiero informes)", "Estudiante de la maestría"],
+        ["Aspirante (quiero informes)", "Estudiante de la MGIE"],
         index=None,
     )
 
@@ -517,7 +517,7 @@ if st.session_state.rol is None:
             iniciar_sesion(ASPIRANTE)
             st.rerun()
 
-    elif opcion == "Estudiante de la maestría":
+    elif opcion == "Estudiante de la MGIE":
         restante = segundos_de_bloqueo()
         if restante > 0:
             st.error(f"Demasiados intentos fallidos. Espera {restante} segundos y recarga la página.")
@@ -675,7 +675,7 @@ def mostrar_preguntas_frecuentes():
 pregunta_pendiente = st.session_state.pop("pregunta_pendiente", None)
 
 # Entrada de pregunta del usuario (escrita o elegida de las frecuentes)
-entrada_escrita = st.chat_input("Escribe tu duda sobre la maestría aquí...", max_chars=MAX_CARACTERES_PREGUNTA)
+entrada_escrita = st.chat_input("Escribe tu duda sobre la MGIE aquí...", max_chars=MAX_CARACTERES_PREGUNTA)
 user_input = pregunta_pendiente or entrada_escrita
 if not user_input:
     mostrar_preguntas_frecuentes()
