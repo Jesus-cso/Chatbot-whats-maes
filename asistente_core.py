@@ -79,6 +79,7 @@ MAX_PREGUNTAS_SESION = _env_int("MAX_PREGUNTAS_SESION", 40, 1, 500)
 GEMINI_TIMEOUT_MS = _env_int("GEMINI_TIMEOUT_MS", 40000, 5000, 120000)
 GEMINI_REINTENTOS = _env_int("GEMINI_REINTENTOS", 2, 0, 4)
 
+NOMBRE_MAESTRIA = "Maestría en Gestión e Innovación Educativa (MGIE)"
 ASPIRANTE = "aspirante"
 ESTUDIANTE = "estudiante"
 ROLES_VALIDOS = {ASPIRANTE, ESTUDIANTE}
@@ -113,11 +114,11 @@ DESCRIPCION_ROL = {
 
 BIENVENIDA = {
     ASPIRANTE: (
-        "¡Hola! Soy el asistente para aspirantes. Pregúntame sobre convocatoria, "
+        "¡Hola! Soy el asistente para aspirantes de la Maestría en Gestión e Innovación Educativa (MGIE). Pregúntame sobre convocatoria, "
         "requisitos, costos y plan de estudios."
     ),
     ESTUDIANTE: (
-        "¡Hola! Soy el asistente para estudiantes. Pregúntame sobre calendario, "
+        "¡Hola! Soy el asistente para estudiantes de la Maestría en Gestión e Innovación Educativa (MGIE). Pregúntame sobre calendario, "
         "materias, trámites y fechas importantes."
     ),
 }
@@ -418,7 +419,7 @@ def construir_instrucciones(rol):
         reglas_privacidad = REGLAS_ASPIRANTE
 
     return f"""
-Eres un asistente virtual de la Maestría. Respondes por WhatsApp con claridad,
+Eres un asistente virtual de la {NOMBRE_MAESTRIA}. Respondes por WhatsApp con claridad,
 amabilidad y profesionalismo. Procura no superar 1200 caracteres y evita tablas.
 
 PERFIL DEL USUARIO:
