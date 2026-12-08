@@ -74,7 +74,7 @@ MODELOS_GEMINI = [
 MAX_HISTORIAL = _env_int("MAX_HISTORIAL", 12, 2, 40)
 MAX_CARACTERES_HISTORIAL = _env_int("MAX_CARACTERES_HISTORIAL", 12000, 1000, 50000)
 MAX_CARACTERES_PREGUNTA = _env_int("MAX_CARACTERES_PREGUNTA", 1000, 100, 5000)
-MAX_CARACTERES_CONTEXTO = _env_int("MAX_CARACTERES_CONTEXTO", 45000, 5000, 150000)
+MAX_CARACTERES_CONTEXTO = _env_int("MAX_CARACTERES_CONTEXTO", 100000, 5000, 150000)
 MAX_PREGUNTAS_SESION = _env_int("MAX_PREGUNTAS_SESION", 40, 1, 500)
 GEMINI_TIMEOUT_MS = _env_int("GEMINI_TIMEOUT_MS", 40000, 5000, 120000)
 GEMINI_REINTENTOS = _env_int("GEMINI_REINTENTOS", 2, 0, 4)
@@ -92,7 +92,7 @@ GOOGLE_DOC_REF = (
     or os.getenv("GOOGLE_DOC_URL")
     or "1WS26qNtVI_WlHdN2zy525d_-qILWe7fS3fX-AAuratQ"
 ).strip()
-GOOGLE_DOC_TTL = _env_int("GOOGLE_DOC_TTL", 300, 0, 86400)  # segundos entre relecturas
+GOOGLE_DOC_TTL = _env_int("GOOGLE_DOC_TTL", 60, 0, 86400)  # segundos entre relecturas
 CARPETAS_POR_ROL = {
     ASPIRANTE: ["", "comunes", "aspirantes"],
     ESTUDIANTE: ["", "comunes", "estudiantes"],
@@ -180,8 +180,10 @@ REGEX_EMAIL = re.compile(
     r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b", re.IGNORECASE | re.UNICODE
 )
 REGEX_TELEFONO = re.compile(
-    r"(?<!\d)(?:\+?52[\s.-]?)?(?:\(\d{2,3}\)|\d{2,3})[\s.-]?"
-    r"\d{3}[\s.-]?\d{2}[\s.-]?\d{2}(?!\d)|\b\d{10}\b"
+    r"(?<!\d)(?:\+?52[\s.-]*)?\(\d{2,3}\)(?:[\s.-]*\d){7,8}(?!\d)"
+    r"|(?<!\d)(?:\+?52[\s.-]?)?\d{2,3}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}(?!\d)"
+    r"|\b(?:Ext\.|Extensi\u00f3n(?: directa| de la Coordinaci\u00f3n)?:?)\s*:?\s*(?:Ext\.\s*)?\d{3,5}",
+    re.IGNORECASE,
 )
 _TITULO = r"(?:Dra?\.|Mtra?\.|M\.C\.|Ing\.|Lic\.|Prof\.|Profa\.)"
 REGEX_NOMBRE_CON_TITULO = re.compile(
@@ -628,15 +630,7 @@ def validar_acceso_estudiante(dato):
     if not dato:
         return False, "Escribe tu matrícula o tu correo institucional.", None
 
-    try:
-        autorizados = cargar_estudiantes_autorizados()
-    except ListaNoDisponible:
-        return (
-            False,
-            "No puedo verificar tu acceso en este momento. Inténtalo más tarde "
-            "o contacta a la coordinación.",
-            None,
-        )
+    autorizados = cargar_estudiantes_autorizados()
 
     if "@" in dato:
         correo = dato.lower()
