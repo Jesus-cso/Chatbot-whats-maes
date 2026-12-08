@@ -6,6 +6,7 @@ import hashlib
 import logging
 import threading
 import time
+import unicodedata
 from collections import defaultdict, deque
 
 import requests
@@ -109,6 +110,79 @@ def enviar_mensaje_whatsapp(numero, texto):
     return exito
 
 
+# Títulos de la lista de preguntas (WhatsApp admite máximo 24 caracteres).
+TITULOS_FAQ = {
+    core.ASPIRANTE: ["Duración y modalidad", "Materias", "Admisión y ficha", "Perfil de ingreso", "Campo laboral"],
+    core.ESTUDIANTE: ["Cuatrimestre actual", "Reinscripciones", "Días sin clases", "Reinscripción en SIGAE", "Mis materias"],
+}
+
+
+def _enviar_interactivo(numero, interactivo, texto_alternativo):
+    """Envía botones o listas; si Meta los rechaza, manda texto simple."""
+    if WHATSAPP_TOKEN and PHONE_NUMBER_ID:
+        payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": numero,
+            "type": "interactive",
+            "interactive": interactivo,
+        }
+        try:
+            r = requests.post(
+                GRAPH_URL,
+                headers={"Authorization": f"Bearer {WHATSAPP_TOKEN}"},
+                json=payload,
+                timeout=20,
+            )
+            if r.ok:
+                return True
+            logger.error("Meta API %s: %s", r.status_code, r.text[:500])
+        except requests.RequestException:
+            logger.exception("Error enviando mensaje interactivo.")
+    return enviar_mensaje_whatsapp(numero, texto_alternativo)
+
+
+def enviar_botones(numero, texto, botones):
+    """botones: lista de (id, título). Máximo 3, de hasta 20 caracteres."""
+    interactivo = {
+        "type": "button",
+        "body": {"text": texto},
+        "action": {"buttons": [{"type": "reply", "reply": {"id": i, "title": t}} for i, t in botones]},
+    }
+    opciones = "\n".join(f"• Escribe {i} para: {t}" for i, t in botones)
+    return _enviar_interactivo(numero, interactivo, f"{texto}\n\n{opciones}")
+
+
+def enviar_menu_perfil(numero):
+    enviar_botones(
+        numero,
+        f"¡Hola! Soy el asistente virtual de la {core.NOMBRE_MAESTRIA} de la UPT.\n\n¿Cuál es tu perfil?",
+        [("1", "Aspirante"), ("2", "Estudiante")],
+    )
+
+
+def enviar_preguntas_frecuentes(numero, rol):
+    preguntas = core.PREGUNTAS_FRECUENTES[rol]
+    filas = [
+        {"id": f"faq_{i}", "title": TITULOS_FAQ[rol][i], "description": p[:72]}
+        for i, p in enumerate(preguntas)
+    ]
+    filas.append({"id": "salir", "title": "Cerrar sesión", "description": "Salir o cambiar de perfil"})
+    interactivo = {
+        "type": "list",
+        "body": {"text": "Elige una pregunta frecuente o escribe tu propia duda."},
+        "action": {"button": "Ver preguntas", "sections": [{"title": "Preguntas frecuentes", "rows": filas}]},
+    }
+    texto = "Preguntas frecuentes:\n" + "\n".join(f"• {p}" for p in preguntas)
+    _enviar_interactivo(numero, interactivo, texto)
+
+
+def _comando(texto):
+    """Minúsculas y sin acentos, para que «menú» y «menu» sean lo mismo."""
+    sin_acentos = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
+    return sin_acentos.strip().lower()
+
+
 def _cerrar_sesion(numero):
     with lock_sesiones:
         sesiones[numero] = _nueva_sesion()
@@ -120,17 +194,17 @@ def procesar_autenticacion(numero, texto):
     if sesion["autenticado"]:
         return None
 
-    if limpio in {"hola", "buenas", "inicio", "menú", "menu", "iniciar"}:
+    if _comando(texto) in {"hola", "buenas", "inicio", "menu", "iniciar"}:
         sesion["rol"] = None
         sesion["pendiente_autenticacion"] = False
-        return (
-            "¡Hola! Soy el asistente virtual de la MGIE de la UPT.\n\n"
-            "Selecciona tu perfil escribiendo:\n1. Aspirante\n2. Estudiante"
-        )
+        enviar_menu_perfil(numero)
+        return ""
 
     if limpio in {"1", "aspirante"}:
-        sesion.update({"rol": core.ASPIRANTE, "autenticado": True})
-        return core.BIENVENIDA[core.ASPIRANTE]
+        sesion.update({"rol": core.ASPIRANTE, "autenticado": True, "pendiente_autenticacion": False})
+        enviar_mensaje_whatsapp(numero, core.BIENVENIDA[core.ASPIRANTE])
+        enviar_preguntas_frecuentes(numero, core.ASPIRANTE)
+        return ""
 
     if limpio in {"2", "estudiante"}:
         sesion.update({"rol": core.ESTUDIANTE, "autenticado": False, "pendiente_autenticacion": True})
@@ -149,7 +223,9 @@ def procesar_autenticacion(numero, texto):
                 "identificador": identificador,
                 "intentos": 0,
             })
-            return "¡Acceso validado! Ya puedes consultar información académica."
+            enviar_mensaje_whatsapp(numero, "¡Acceso validado! " + core.BIENVENIDA[core.ESTUDIANTE])
+            enviar_preguntas_frecuentes(numero, core.ESTUDIANTE)
+            return ""
         sesion["intentos"] += 1
         if sesion["intentos"] >= MAX_INTENTOS:
             sesion["bloqueado_hasta"] = time.time() + BLOQUEO_SEGUNDOS
@@ -157,7 +233,8 @@ def procesar_autenticacion(numero, texto):
             return f"Se alcanzó el límite de intentos. Espera {BLOQUEO_SEGUNDOS} segundos antes de intentar de nuevo."
         return error
 
-    return "Para comenzar, escribe 1 para aspirante o 2 para estudiante."
+    enviar_menu_perfil(numero)
+    return ""
 
 
 def procesar_mensaje(numero, texto):
@@ -167,9 +244,9 @@ def procesar_mensaje(numero, texto):
     sesion = obtener_sesion(numero)
     sesion["ultima_actividad"] = time.time()
 
-    if texto.lower() in {"salir", "cerrar sesión", "cerrar sesion", "cerrar"}:
+    if _comando(texto) in {"salir", "cerrar sesion", "cerrar"}:
         _cerrar_sesion(numero)
-        enviar_mensaje_whatsapp(numero, "Tu sesión se ha cerrado. Escribe hola para comenzar nuevamente.")
+        enviar_mensaje_whatsapp(numero, "Tu sesión se ha cerrado. Escribe «hola» para comenzar nuevamente.")
         return
 
     if sesion.get("bloqueado_hasta", 0) > time.time():
@@ -179,12 +256,25 @@ def procesar_mensaje(numero, texto):
 
     respuesta_auth = procesar_autenticacion(numero, texto)
     if respuesta_auth is not None:
+        # Cadena vacía: el menú correspondiente ya se envió.
         enviar_mensaje_whatsapp(numero, respuesta_auth)
         return
 
     if not sesion["autenticado"] or sesion["rol"] not in core.ROLES_VALIDOS:
-        enviar_mensaje_whatsapp(numero, "Primero selecciona tu perfil. Escribe 1 para aspirante o 2 para estudiante.")
+        enviar_menu_perfil(numero)
         return
+
+    if _comando(texto) in {"hola", "buenas", "inicio", "menu", "iniciar", "preguntas"}:
+        enviar_preguntas_frecuentes(numero, sesion["rol"])
+        return
+
+    if texto.startswith("faq_"):
+        preguntas = core.PREGUNTAS_FRECUENTES[sesion["rol"]]
+        indice = texto[4:]
+        if not indice.isdecimal() or int(indice) >= len(preguntas):
+            enviar_preguntas_frecuentes(numero, sesion["rol"])
+            return
+        texto = preguntas[int(indice)]
 
     if len(texto) > core.MAX_CARACTERES_PREGUNTA:
         enviar_mensaje_whatsapp(numero, f"Tu mensaje es demasiado largo. El límite es de {core.MAX_CARACTERES_PREGUNTA} caracteres.")
@@ -200,6 +290,7 @@ def procesar_mensaje(numero, texto):
         if historial and historial[-1].get("role") == "user":
             historial.pop()
     enviar_mensaje_whatsapp(numero, respuesta)
+    enviar_botones(numero, "¿Necesitas algo más?", [("preguntas", "Ver preguntas"), ("salir", "Cerrar sesión")])
 
 
 def _mensaje_ya_procesado(message_id):
@@ -245,10 +336,16 @@ async def recibir_webhook(request: Request):
                 numero = mensaje.get("from")
                 if not numero:
                     continue
-                if mensaje.get("type") != "text":
+                tipo = mensaje.get("type")
+                if tipo not in {"text", "interactive"}:
                     enviar_mensaje_whatsapp(numero, "Por ahora puedo atender mensajes de texto. Escribe tu consulta.")
                     continue
-                texto = mensaje.get("text", {}).get("body", "")
+                if tipo == "interactive":
+                    pulsado = mensaje.get("interactive", {})
+                    opcion = pulsado.get("button_reply") or pulsado.get("list_reply") or {}
+                    texto = opcion.get("id", "")
+                else:
+                    texto = mensaje.get("text", {}).get("body", "")
                 if texto:
                     try:
                         procesar_mensaje(numero, texto)
