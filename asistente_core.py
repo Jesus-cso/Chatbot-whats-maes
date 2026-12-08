@@ -95,8 +95,8 @@ GOOGLE_DOC_REF = (
 ).strip()
 GOOGLE_DOC_TTL = _env_int("GOOGLE_DOC_TTL", 60, 0, 86400)  # segundos entre relecturas
 CARPETAS_POR_ROL = {
-    ASPIRANTE: ["", "comunes", "aspirantes"],
-    ESTUDIANTE: ["", "comunes", "estudiantes"],
+    ASPIRANTE: [],
+    ESTUDIANTE: [],
 }
 
 DESCRIPCION_ROL = {
