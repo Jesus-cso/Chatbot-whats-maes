@@ -192,14 +192,8 @@ def procesar_mensaje(numero, texto):
 
     historial = sesion["mensajes"]
     historial.append({"role": "user", "content": texto})
-    respuesta = core.responder(sesion["rol"], list(historial))
-    es_error = any(p in respuesta.lower() for p in (
-        "no está disponible por un problema de configuración",
-        "alta demanda",
-        "ocurrió un problema al procesar",
-        "intenta nuevamente",
-    ))
-    if not es_error:
+    respuesta, ok = core.responder(sesion["rol"], list(historial))
+    if ok:
         historial.append({"role": "model", "content": respuesta})
     else:
         # Quita la pregunta fallida del historial para no contaminar el siguiente turno.

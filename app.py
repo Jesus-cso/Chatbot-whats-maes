@@ -157,18 +157,10 @@ if user_input:
         st.markdown(user_input)
     with st.chat_message("assistant"):
         with st.spinner("Consultando información oficial..."):
-            respuesta = core.responder(rol, st.session_state.messages)
-        es_error = any(x in respuesta.lower() for x in (
-            "no está disponible por un problema de configuración",
-            "alta demanda",
-            "ocurrió un problema al procesar",
-            "intenta nuevamente",
-        ))
+            respuesta, ok = core.responder(rol, st.session_state.messages)
+        es_error = not ok
         st.markdown(respuesta)
         st.session_state.messages.append({"role": "assistant", "content": respuesta, "error": es_error})
-        if es_error:
-            # El núcleo excluye los turnos fallidos al reconstruir historial.
-            pass
         st.session_state.ultima_actividad = time.time()
     if FAQ_RETRASO_SEGUNDOS > 0:
         time.sleep(FAQ_RETRASO_SEGUNDOS)
