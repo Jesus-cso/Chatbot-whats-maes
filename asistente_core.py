@@ -907,3 +907,20 @@ def limpiar_cache_documentos():
     cargar_contexto_documentos.cache_clear()
     construir_instrucciones.cache_clear()
     construir_patron_nombres.cache_clear()
+
+
+def obtener_estado_contexto():
+    with _doc_lock:
+        texto, momento = _doc_cache["texto"], _doc_cache["momento"]
+    return {
+        "google_doc_cargado": bool(texto),
+        "caracteres": len(texto),
+        "segundos_desde_lectura": int(time.time() - momento) if momento else None,
+    }
+
+
+def forzar_actualizacion_contexto():
+    with _doc_lock:
+        _doc_cache["momento"] = 0.0
+    limpiar_cache_documentos()
+    return cargar_contexto_documentos(ESTUDIANTE)
